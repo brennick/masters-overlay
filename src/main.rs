@@ -24,11 +24,11 @@ const ROW_ALT: egui::Color32 = egui::Color32::from_rgb(0, 82, 54);
 fn score_color(s: &str) -> egui::Color32 {
     let trimmed = s.trim();
     if trimmed.starts_with('-') {
-        GREEN // under par = good
+        RED // under par, as on the Masters scoreboards
     } else if trimmed == "E" || trimmed == "0" {
         TEXT_DIM
     } else if trimmed.starts_with('+') || trimmed.parse::<i32>().is_ok_and(|n| n > 0) {
-        RED // over par = bad
+        GREEN // over par
     } else {
         TEXT_WHITE
     }
@@ -613,9 +613,9 @@ mod tests {
 
     #[test]
     fn scores_are_green_under_par_and_red_over_par() {
-        assert_eq!(score_color("-5"), GREEN);
-        assert_eq!(score_color("+3"), RED);
-        assert_eq!(score_color("3"), RED);
+        assert_eq!(score_color("-5"), RED);
+        assert_eq!(score_color("+3"), GREEN);
+        assert_eq!(score_color("3"), GREEN);
         assert_eq!(score_color("E"), TEXT_DIM);
         assert_eq!(score_color("0"), TEXT_DIM);
         assert_eq!(score_color(""), TEXT_WHITE);

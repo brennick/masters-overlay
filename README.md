@@ -1,51 +1,64 @@
-# Masters 2026
+<div align="center">
+  <img src="docs/logo.svg" width="96" alt="Logo: a golf ball on a tee">
+  <h1>masters-overlay</h1>
+  <p>A small always-on-top window with the live Masters leaderboard, for Windows and macOS.</p>
+  <img src="docs/overlay.png" width="320" alt="The overlay: a narrow green window with a gold title and a table of position, player, score to par, today's score and holes played. Scores under par are green and scores over par are red.">
+  <p><sub>Drawn by the app's own code with made-up players.</sub></p>
+</div>
 
-A lightweight, always-on-top desktop overlay that displays live leaderboard standings for The Masters golf tournament. Built in Rust with [egui](https://github.com/emilk/egui). Runs on Windows and macOS.
+It sits at the right edge of the screen so you can follow the scores while you watch or work. It is one Rust program with nothing to install, built with [egui](https://github.com/emilk/egui).
 
-![Build](https://github.com/brennick/masters-overlay/actions/workflows/release.yml/badge.svg)
-![Rust](https://img.shields.io/badge/Rust-000000?style=flat&logo=rust&logoColor=white)
+This is not affiliated with or endorsed by the Masters Tournament or Augusta National Golf Club.
 
-<img alt="Masters 2026 Overlay" src="screenshot.png" width="320" />
+## Quick start
 
-## Download
+**Windows:** download [masters-overlay.exe](https://github.com/brennick/masters-overlay/releases/latest/download/masters-overlay.exe) and run it. Windows may warn you that the publisher is unknown, because the file is not signed.
 
-Grab the latest build from the [Releases](https://github.com/brennick/masters-overlay/releases/latest) page. No install required — just run it.
-
-- **Windows**: `masters-overlay.exe`
-- **macOS**: `masters-overlay-mac`
-
-## Features
-
-- **Always-on-top** frameless overlay window
-- **1/8 screen width**, positioned on the right edge of your display
-- **Auto-refreshes** scores every 60 seconds from the Masters API
-- **Draggable** title bar (OS-native drag)
-- **Resizable height** via bottom drag handle
-- **Masters-themed** UI with Augusta green and gold color palette
-- **Scrollable** leaderboard with alternating row colors
-- **Score coloring** — red for under par, green for over par
-
-## Controls
-
-- **Drag** the title bar to move the window
-- **Drag** the bottom edge (grip dots) to resize height
-- **Click** the X button to close
-- **Scroll** the leaderboard if it overflows
-
-## Building from source
-
-Requires [Rust](https://rustup.rs/) (stable).
+**macOS (Apple silicon):** the file is not signed for macOS either, so get it from a terminal. A copy downloaded in a browser is blocked the first time you open it.
 
 ```sh
-cargo build --release
-./target/release/masters-overlay      # macOS/Linux
-./target/release/masters-overlay.exe  # Windows
+curl -LO https://github.com/brennick/masters-overlay/releases/latest/download/masters-overlay-mac
+chmod +x masters-overlay-mac
+./masters-overlay-mac
 ```
 
-## Data Source
+**From source,** with [Rust](https://rustup.rs) installed:
 
-Scores are fetched from the [Masters scores API](https://www.masters.com/en_US/scores/feeds/2026/scores.json) and refreshed every 60 seconds.
+```sh
+git clone https://github.com/brennick/masters-overlay
+cd masters-overlay
+cargo run --release
+```
 
-## License
+It shows the current year. Add a year to see another one, like `./masters-overlay-mac 2026`, if masters.com still has it.
 
-MIT
+## Using it
+
+- Drag the title bar to move the window and the three dots at the bottom to change its height.
+- Scroll to see the rest of the field.
+- Scores refresh every minute. The top left corner shows how old they are.
+- Green is under par and red is over par. A traditional golf scoreboard does it the other way around.
+
+## How it works
+
+`src/scores.rs` downloads a public JSON file from masters.com and picks out the fields the table needs. It runs on a background thread so the window never waits for the network. `src/main.rs` opens the window and draws the table.
+
+If a refresh fails, the last scores stay on screen with a message above them. If the year has no scores, which is normal early in the year, the window says so and keeps checking.
+
+## Limits
+
+- The scores file is not a documented API, so it can change or go away. It only seems to be kept for the latest tournament. In December 2026 the 2026 file was there and 2025 was gone.
+- The window is sized once, when it starts, from your main display: an eighth of its width on Windows and a quarter on macOS, but at least 320 points.
+- There is no Linux build.
+
+## Development
+
+```sh
+cargo test
+cargo clippy --all-targets
+cargo fmt --check
+```
+
+The tests cover reading the scores file, the messages, the colors and the layout. They draw real frames in memory, so they need no display and no network. Every push to `main` that passes them on Windows and macOS becomes a new release.
+
+MIT license.

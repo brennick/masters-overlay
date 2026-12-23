@@ -1,10 +1,20 @@
 //! Gets the leaderboard from the scores feed on masters.com.
 
+use reqwest::StatusCode;
 use serde::Deserialize;
 use serde_json::Value;
-use std::time::Duration;
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
-const API_URL: &str = "https://www.masters.com/en_US/scores/feeds/2026/scores.json";
+/// This year, or up to a day off around New Year, when there is no golf to show.
+pub fn current_year() -> u64 {
+    year_of(SystemTime::now())
+}
+
+fn year_of(time: SystemTime) -> u64 {
+    const AVERAGE_YEAR_SECS: u64 = 31_556_952;
+    let since_1970 = time.duration_since(UNIX_EPOCH).unwrap_or_default();
+    1970 + since_1970.as_secs() / AVERAGE_YEAR_SECS
+}
 
 #[derive(Deserialize)]
 struct Feed {
@@ -70,21 +80,39 @@ fn text(value: &Option<Value>) -> String {
 }
 
 /// Downloads the leaderboard. The error is a message to show in the window.
-pub fn fetch() -> Result<Vec<Player>, String> {
-    let body = reqwest::blocking::Client::builder()
+pub fn fetch(year: u64) -> Result<Vec<Player>, String> {
+    let url = format!("https://www.masters.com/en_US/scores/feeds/{year}/scores.json");
+    let (status, body) = reqwest::blocking::Client::builder()
         .timeout(Duration::from_secs(15))
         .user_agent("MastersOverlay/1.0")
         .build()
-        .and_then(|c| c.get(API_URL).send())
-        .and_then(|r| r.text())
-        .map_err(|e| format!("Fetch error: {e}"))?;
-    parse(&body)
+        .and_then(|c| c.get(url).send())
+        .and_then(|r| Ok((r.status(), r.text()?)))
+        .map_err(|_| "Can't reach masters.com.\nTrying again every minute.")?;
+    read_response(year, status, &body)
 }
 
-fn parse(body: &str) -> Result<Vec<Player>, String> {
-    serde_json::from_str::<Feed>(body)
-        .map(|feed| feed.data.player)
-        .map_err(|e| format!("Could not read the scores feed: {e}"))
+fn read_response(year: u64, status: StatusCode, body: &str) -> Result<Vec<Player>, String> {
+    // A year with no feed, such as next year's before it is set up, answers 404.
+    let no_scores = || {
+        Err(format!(
+            "No {year} scores on masters.com.\nThe tournament is in early April."
+        ))
+    };
+    if status == StatusCode::NOT_FOUND {
+        return no_scores();
+    }
+    if !status.is_success() {
+        return Err(format!(
+            "masters.com answered with an error ({}).\nTrying again every minute.",
+            status.as_u16()
+        ));
+    }
+    match serde_json::from_str::<Feed>(body) {
+        Ok(feed) if feed.data.player.is_empty() => no_scores(),
+        Ok(feed) => Ok(feed.data.player),
+        Err(_) => Err("The scores feed has changed and\nthis version can't read it.".into()),
+    }
 }
 
 #[cfg(test)]
@@ -116,7 +144,7 @@ mod tests {
 
     #[test]
     fn reads_the_table_from_the_feed() {
-        let rows: Vec<_> = parse(FEED)
+        let rows: Vec<_> = read_response(2026, StatusCode::OK, FEED)
             .unwrap()
             .iter()
             .map(|p| [p.pos(), p.name(), p.to_par(), p.today(), p.thru()])
@@ -150,9 +178,27 @@ mod tests {
     }
 
     #[test]
-    fn rejects_anything_that_is_not_the_feed() {
+    fn explains_why_there_are_no_scores() {
+        let message = |status, body| {
+            read_response(2027, StatusCode::from_u16(status).unwrap(), body)
+                .err()
+                .unwrap()
+        };
+        let empty = r#"{"data": {"player": []}}"#;
+        assert!(message(404, "<!DOCTYPE html>").starts_with("No 2027 scores"));
+        assert!(message(200, empty).starts_with("No 2027 scores"));
+        assert!(message(503, "").contains("503"));
         for body in ["", "<!DOCTYPE html>", "{}", r#"{"data": {}}"#] {
-            assert!(parse(body).is_err(), "{body}");
+            assert!(message(200, body).contains("has changed"), "{body}");
         }
+    }
+
+    #[test]
+    fn works_out_the_year() {
+        let year = |secs| year_of(UNIX_EPOCH + Duration::from_secs(secs));
+        assert_eq!(year(0), 1970);
+        assert_eq!(year(1_775_692_800), 2026); // 9 April 2026
+        assert_eq!(year(1_807_142_400), 2027); // 8 April 2027
+        assert_eq!(year(1_838_592_000), 2028); // 6 April 2028
     }
 }

@@ -41,10 +41,10 @@ struct FetchState {
     last_refresh: Option<Instant>,
 }
 
-fn fetch_scores(state: &Arc<Mutex<FetchState>>) {
+fn fetch_scores(state: &Arc<Mutex<FetchState>>, year: u64) {
     let state = Arc::clone(state);
     std::thread::spawn(move || {
-        let result = scores::fetch();
+        let result = scores::fetch(year);
         let mut st = state.lock().unwrap();
         match result {
             Ok(players) => {
@@ -58,12 +58,13 @@ fn fetch_scores(state: &Arc<Mutex<FetchState>>) {
 }
 
 struct MastersApp {
+    year: u64,
     state: Arc<Mutex<FetchState>>,
     last_fetch: Instant,
 }
 
 impl MastersApp {
-    fn new(cc: &eframe::CreationContext<'_>) -> Self {
+    fn new(cc: &eframe::CreationContext<'_>, year: u64) -> Self {
         // Style setup
         let mut style = (*cc.egui_ctx.style()).clone();
         style.visuals.window_fill = DARK_GREEN;
@@ -72,9 +73,10 @@ impl MastersApp {
         cc.egui_ctx.set_style(style);
 
         let state = Arc::new(Mutex::new(FetchState::default()));
-        fetch_scores(&state);
+        fetch_scores(&state, year);
 
         Self {
+            year,
             state,
             last_fetch: Instant::now(),
         }
@@ -85,7 +87,7 @@ impl eframe::App for MastersApp {
     fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
         // Auto-refresh every 60 seconds
         if self.last_fetch.elapsed() >= Duration::from_secs(REFRESH_SECS) {
-            fetch_scores(&self.state);
+            fetch_scores(&self.state, self.year);
             self.last_fetch = Instant::now();
         }
 
@@ -231,17 +233,15 @@ impl MastersApp {
                 // Player rows
                 let state = self.state.lock().unwrap().clone();
 
-                if let Some(ref err) = state.error {
+                let message = match &state.error {
+                    None if state.last_refresh.is_none() => Some("Loading scores..."),
+                    error => error.as_deref(),
+                };
+                if let Some(message) = message {
                     ui.add_space(20.0);
                     ui.vertical_centered(|ui| {
-                        ui.colored_label(
-                            RED,
-                            egui::RichText::new(err).font(egui::FontId::proportional(11.0)),
-                        );
+                        ui.label(egui::RichText::new(message).size(14.0));
                     });
-                    if state.players.is_empty() {
-                        return;
-                    }
                     ui.add_space(10.0);
                 }
 
@@ -446,6 +446,15 @@ fn make_golf_flag_icon() -> egui::IconData {
 }
 
 fn main() -> eframe::Result<()> {
+    let year = match std::env::args().nth(1).map(|arg| arg.parse()) {
+        None => scores::current_year(),
+        Some(Ok(year)) => year,
+        Some(Err(_)) => {
+            eprintln!("usage: masters-overlay [year]");
+            std::process::exit(2);
+        }
+    };
+
     let (screen_w, screen_h) = get_screen_size().unwrap_or((1920.0, 1080.0));
     let width_divisor = if cfg!(target_os = "macos") { 4.0 } else { 8.0 };
     let win_width = (screen_w / width_divisor).max(MIN_WIDTH);
@@ -464,9 +473,9 @@ fn main() -> eframe::Result<()> {
     };
 
     eframe::run_native(
-        "Masters 2026",
+        &format!("Masters {year}"),
         options,
-        Box::new(|cc| Ok(Box::new(MastersApp::new(cc)))),
+        Box::new(|cc| Ok(Box::new(MastersApp::new(cc, year)))),
     )
 }
 
@@ -482,7 +491,7 @@ fn get_screen_size() -> Option<(f32, f32)> {
         .output()
         .ok()?;
     let text = String::from_utf8_lossy(&output.stdout);
-    let parts: Vec<&str> = text.trim().split_whitespace().collect();
+    let parts: Vec<&str> = text.split_whitespace().collect();
     if parts.len() == 2 {
         Some((parts[0].parse().ok()?, parts[1].parse().ok()?))
     } else {
@@ -508,6 +517,7 @@ mod tests {
     /// Draws one frame without a window and returns each piece of text with where it landed.
     fn draw(state: FetchState, width: f32) -> Vec<(String, egui::Rect)> {
         let app = MastersApp {
+            year: 2026,
             state: Arc::new(Mutex::new(state)),
             last_fetch: Instant::now(),
         };
@@ -533,6 +543,31 @@ mod tests {
             players: serde_json::from_str(json).unwrap(),
             ..Default::default()
         }
+    }
+
+    #[test]
+    fn the_window_is_never_blank() {
+        let shows = |state, wanted: &str| {
+            let texts = draw(state, MIN_WIDTH);
+            assert!(texts.iter().any(|(text, _)| text == wanted), "{wanted}");
+        };
+        shows(FetchState::default(), "Loading scores...");
+
+        let failed = || Some("No scores".to_string());
+        shows(
+            FetchState {
+                error: failed(),
+                ..Default::default()
+            },
+            "No scores",
+        );
+        // Scores that were already on screen stay there.
+        let stale = || FetchState {
+            error: failed(),
+            ..players(r#"[{"display_name2": "Lind"}]"#)
+        };
+        shows(stale(), "No scores");
+        shows(stale(), "Lind");
     }
 
     #[test]

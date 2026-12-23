@@ -41,19 +41,25 @@ struct FetchState {
     last_refresh: Option<Instant>,
 }
 
+impl FetchState {
+    /// A failed download keeps the scores on screen, and their age.
+    fn apply(&mut self, result: Result<Vec<Player>, String>) {
+        match result {
+            Ok(players) => {
+                self.players = players;
+                self.error = None;
+                self.last_refresh = Some(Instant::now());
+            }
+            Err(e) => self.error = Some(e),
+        }
+    }
+}
+
 fn fetch_scores(state: &Arc<Mutex<FetchState>>, year: u64) {
     let state = Arc::clone(state);
     std::thread::spawn(move || {
         let result = scores::fetch(year);
-        let mut st = state.lock().unwrap();
-        match result {
-            Ok(players) => {
-                st.players = players;
-                st.error = None;
-                st.last_refresh = Some(Instant::now());
-            }
-            Err(e) => st.error = Some(e),
-        }
+        state.lock().unwrap().apply(result);
     });
 }
 
@@ -543,6 +549,22 @@ mod tests {
             players: serde_json::from_str(json).unwrap(),
             ..Default::default()
         }
+    }
+
+    #[test]
+    fn a_failed_refresh_keeps_the_old_scores_and_their_age() {
+        let mut state = FetchState::default();
+        state.apply(Ok(players(r#"[{"display_name2": "Lind"}]"#).players));
+        let refreshed = state.last_refresh;
+        assert!(refreshed.is_some());
+
+        state.apply(Err("No connection".into()));
+        assert_eq!(state.players.len(), 1);
+        assert_eq!(state.last_refresh, refreshed);
+        assert_eq!(state.error.as_deref(), Some("No connection"));
+
+        state.apply(Ok(Vec::new()));
+        assert_eq!(state.error, None);
     }
 
     #[test]

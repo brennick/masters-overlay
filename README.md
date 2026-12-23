@@ -2,7 +2,7 @@
   <img src="docs/logo.svg" width="96" alt="Logo: a golf ball on a tee">
   <h1>masters-overlay</h1>
   <p>A small always-on-top window with the live Masters leaderboard, for Windows and macOS.</p>
-  <img src="docs/overlay.png" width="320" alt="The overlay: a narrow green window with a gold title and a table of position, player, score to par, today's score and holes played. Scores under par are green and scores over par are red.">
+  <img src="docs/overlay.png" width="320" alt="The overlay: a narrow green window with a gold title and a table of position, player, score to par, today's score and holes played. Scores under par are red and scores over par are green.">
   <p><sub>Drawn by the app's own code with made-up players.</sub></p>
 </div>
 
@@ -37,7 +37,7 @@ It shows the current year. Add a year to see another one, like `./masters-overla
 - Drag the title bar to move the window and the three dots at the bottom to change its height.
 - Scroll to see the rest of the field.
 - Scores refresh every minute. The top left corner shows how old they are.
-- Green is under par and red is over par. Golf scoreboards traditionally use red for under par.
+- Red is under par and green is over par, as on the scoreboards at the Masters.
 
 ## How it works
 

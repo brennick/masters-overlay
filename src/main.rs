@@ -90,6 +90,12 @@ impl eframe::App for MastersApp {
         // Request repaint every second to keep UI responsive
         ctx.request_repaint_after(Duration::from_secs(1));
 
+        self.draw(ctx);
+    }
+}
+
+impl MastersApp {
+    fn draw(&self, ctx: &egui::Context) {
         egui::CentralPanel::default()
             .frame(egui::Frame::new().fill(DARK_GREEN).inner_margin(0.0))
             .show(ctx, |ui| {
@@ -257,19 +263,18 @@ impl eframe::App for MastersApp {
                         );
 
                         // Name (truncate to fit)
-                        let name = player.name();
-                        let name_width = col_par_x - col_name_x - 4.0;
-                        let max_chars = (name_width / 7.0) as usize;
-                        let display_name = if name.len() > max_chars {
-                            format!("{}...", &name[..max_chars.saturating_sub(3)])
-                        } else {
-                            name
-                        };
-                        ui.painter().text(
-                            egui::pos2(col_name_x, y),
-                            egui::Align2::LEFT_CENTER,
-                            display_name,
+                        let mut name = egui::text::LayoutJob::simple_singleline(
+                            player.name(),
                             font.clone(),
+                            TEXT_WHITE,
+                        );
+                        name.wrap = egui::text::TextWrapping::truncate_at_width(
+                            col_par_x - col_name_x - 4.0,
+                        );
+                        let name = ui.fonts(|f| f.layout_job(name));
+                        ui.painter().galley(
+                            egui::pos2(col_name_x, y - name.size().y / 2.0),
+                            name,
                             TEXT_WHITE,
                         );
 
@@ -511,6 +516,47 @@ fn get_screen_size() -> Option<(f32, f32)> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Draws one frame without a window and returns each piece of text with where it landed.
+    fn draw(state: FetchState, width: f32) -> Vec<(String, egui::Rect)> {
+        let app = MastersApp {
+            state: Arc::new(Mutex::new(state)),
+            last_fetch: Instant::now(),
+        };
+        let screen = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(width, 400.0));
+        let input = egui::RawInput {
+            screen_rect: Some(screen),
+            ..Default::default()
+        };
+        let output = egui::Context::default().run(input, |ctx| app.draw(ctx));
+        let shapes = output.shapes.into_iter().map(|clipped| clipped.shape);
+        shapes
+            .filter_map(|shape| match shape {
+                egui::Shape::Text(t) => {
+                    Some((t.galley.text().to_owned(), t.visual_bounding_rect()))
+                }
+                _ => None,
+            })
+            .collect()
+    }
+
+    fn players(json: &str) -> FetchState {
+        FetchState {
+            players: serde_json::from_str(json).unwrap(),
+            ..Default::default()
+        }
+    }
+
+    #[test]
+    fn long_names_stop_before_the_next_column() {
+        let long = r#"[{"display_name2": "Fernández-Ibáñez-Åkesson, Ø.", "topar": "-9"}]"#;
+        for width in 200..400 {
+            let texts = draw(players(long), width as f32);
+            let find = |s: &str| texts.iter().find(|(t, _)| t.starts_with(s)).unwrap().1;
+            let (name, score) = (find("Fern"), find("-9"));
+            assert!(name.right() < score.left(), "overlap at width {width}");
+        }
+    }
 
     #[test]
     fn scores_are_green_under_par_and_red_over_par() {

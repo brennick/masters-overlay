@@ -42,10 +42,9 @@ impl Player {
         }
         let first = self.first_name.as_deref().unwrap_or("");
         let last = self.last_name.as_deref().unwrap_or("Unknown");
-        if first.is_empty() {
-            last.to_string()
-        } else {
-            format!("{} {}", &first[..1], last)
+        match first.chars().next() {
+            Some(initial) => format!("{initial} {last}"),
+            None => last.to_string(),
         }
     }
 
@@ -137,6 +136,17 @@ mod tests {
         let p = player(r#"{"topar": -3, "today": 0}"#);
         assert_eq!([p.to_par(), p.today(), p.thru()], ["-3", "0", "-"]);
         assert_eq!([p.pos(), p.name()], ["-", "Unknown"]);
+    }
+
+    #[test]
+    fn builds_a_name_when_the_feed_has_no_display_name() {
+        let name = |json| player(json).name();
+        assert_eq!(
+            name(r#"{"first_name": "Åsa", "last_name": "Lind"}"#),
+            "Å Lind"
+        );
+        assert_eq!(name(r#"{"first_name": "", "last_name": "Lind"}"#), "Lind");
+        assert_eq!(name(r#"{"display_name": "LIND"}"#), "LIND");
     }
 
     #[test]

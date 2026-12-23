@@ -3,7 +3,7 @@
   <h1>masters-overlay</h1>
   <p>A small always-on-top window with the live Masters leaderboard, for Windows and macOS.</p>
   <img src="docs/overlay.png" width="320" alt="The overlay: a narrow green window with a gold title and a table of position, player, score to par, today's score and holes played. Scores under par are red and scores over par are green.">
-  <p><sub>Drawn by the app's own code with made-up players.</sub></p>
+  <p><sub>The final leaderboard from 2026, drawn by the app's own code.</sub></p>
 </div>
 
 It sits at the right edge of the screen so you can follow the scores while you watch or work. The app is one executable, written in Rust with [egui](https://github.com/emilk/egui).

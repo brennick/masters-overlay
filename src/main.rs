@@ -487,13 +487,16 @@ fn main() -> eframe::Result<()> {
 
 #[cfg(target_os = "windows")]
 fn get_screen_size() -> Option<(f32, f32)> {
+    use std::os::windows::process::CommandExt;
     use std::process::Command;
+    const CREATE_NO_WINDOW: u32 = 0x0800_0000;
     let output = Command::new("powershell")
         .args([
             "-NoProfile",
             "-Command",
             "Add-Type -AssemblyName System.Windows.Forms; $s = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds; \"$($s.Width) $($s.Height)\"",
         ])
+        .creation_flags(CREATE_NO_WINDOW)
         .output()
         .ok()?;
     let text = String::from_utf8_lossy(&output.stdout);
@@ -509,11 +512,6 @@ fn get_screen_size() -> Option<(f32, f32)> {
 fn get_screen_size() -> Option<(f32, f32)> {
     let size = core_graphics::display::CGDisplay::main().bounds().size;
     Some((size.width as f32, size.height as f32))
-}
-
-#[cfg(not(any(target_os = "windows", target_os = "macos")))]
-fn get_screen_size() -> Option<(f32, f32)> {
-    None
 }
 
 #[cfg(test)]

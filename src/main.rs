@@ -1,11 +1,12 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod scores;
+
 use eframe::egui;
-use serde::Deserialize;
+use scores::Player;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
-const API_URL: &str = "https://www.masters.com/en_US/scores/feeds/2026/scores.json";
 const REFRESH_SECS: u64 = 60;
 
 // Masters green palette
@@ -14,214 +15,43 @@ const DARK_GREEN: egui::Color32 = egui::Color32::from_rgb(0, 70, 46);
 const GOLD: egui::Color32 = egui::Color32::from_rgb(198, 163, 68);
 const TEXT_WHITE: egui::Color32 = egui::Color32::from_rgb(255, 255, 255);
 const TEXT_DIM: egui::Color32 = egui::Color32::from_rgb(180, 200, 180);
+const GREEN: egui::Color32 = egui::Color32::from_rgb(130, 200, 130);
 const RED: egui::Color32 = egui::Color32::from_rgb(220, 80, 80);
 const ROW_ALT: egui::Color32 = egui::Color32::from_rgb(0, 82, 54);
-
-#[derive(Debug, Clone, Deserialize)]
-struct ScoresResponse {
-    data: Option<ScoresData>,
-}
-
-#[derive(Debug, Clone, Deserialize)]
-struct ScoresData {
-    player: Option<Vec<PlayerData>>,
-}
-
-#[derive(Debug, Clone, Deserialize)]
-struct PlayerData {
-    pos: Option<String>,
-    #[serde(alias = "first_name")]
-    #[serde(alias = "firstName")]
-    first_name: Option<String>,
-    #[serde(alias = "last_name")]
-    #[serde(alias = "lastName")]
-    last_name: Option<String>,
-    #[serde(alias = "display_name")]
-    #[serde(alias = "displayName")]
-    display_name: Option<String>,
-    #[serde(alias = "display_name2")]
-    display_name2: Option<String>,
-    topar: Option<serde_json::Value>,
-    #[serde(alias = "toPar")]
-    to_par: Option<serde_json::Value>,
-    today: Option<serde_json::Value>,
-    thru: Option<serde_json::Value>,
-    #[serde(alias = "total")]
-    total: Option<serde_json::Value>,
-    status: Option<String>,
-    // Round scores
-    round1: Option<serde_json::Value>,
-    round2: Option<serde_json::Value>,
-    round3: Option<serde_json::Value>,
-    round4: Option<serde_json::Value>,
-}
-
-impl PlayerData {
-    fn name(&self) -> String {
-        if let Some(ref dn) = self.display_name2 {
-            if !dn.is_empty() {
-                return dn.clone();
-            }
-        }
-        if let Some(ref dn) = self.display_name {
-            if !dn.is_empty() {
-                return dn.clone();
-            }
-        }
-        let first = self.first_name.as_deref().unwrap_or("");
-        let last = self.last_name.as_deref().unwrap_or("Unknown");
-        if first.is_empty() {
-            last.to_string()
-        } else {
-            format!("{} {}", &first[..1], last)
-        }
-    }
-
-    fn to_par_str(&self) -> String {
-        self.to_par
-            .as_ref()
-            .or(self.topar.as_ref())
-            .map(val_to_string)
-            .unwrap_or_else(|| "-".into())
-    }
-
-    fn today_str(&self) -> String {
-        self.today
-            .as_ref()
-            .map(val_to_string)
-            .unwrap_or_else(|| "-".into())
-    }
-
-    fn thru_str(&self) -> String {
-        self.thru
-            .as_ref()
-            .map(val_to_string)
-            .unwrap_or_else(|| "-".into())
-    }
-
-    fn total_str(&self) -> String {
-        self.total
-            .as_ref()
-            .map(val_to_string)
-            .unwrap_or_else(|| "-".into())
-    }
-
-    fn pos_str(&self) -> String {
-        self.pos.clone().unwrap_or_else(|| "-".into())
-    }
-}
-
-fn val_to_string(v: &serde_json::Value) -> String {
-    match v {
-        serde_json::Value::String(s) => s.clone(),
-        serde_json::Value::Number(n) => n.to_string(),
-        _ => v.to_string(),
-    }
-}
 
 fn score_color(s: &str) -> egui::Color32 {
     let trimmed = s.trim();
     if trimmed.starts_with('-') {
-        egui::Color32::from_rgb(130, 200, 130) // under par = good = green
+        GREEN // under par = good
     } else if trimmed == "E" || trimmed == "0" {
         TEXT_DIM
-    } else if trimmed.starts_with('+') || trimmed.parse::<i32>().map_or(false, |n| n > 0) {
-        RED // over par = bad = red
+    } else if trimmed.starts_with('+') || trimmed.parse::<i32>().is_ok_and(|n| n > 0) {
+        RED // over par = bad
     } else {
         TEXT_WHITE
     }
 }
 
-#[derive(Clone)]
+#[derive(Clone, Default)]
 struct FetchState {
-    players: Vec<PlayerData>,
+    players: Vec<Player>,
     error: Option<String>,
     last_refresh: Option<Instant>,
-    raw_json_keys: Option<String>,
-}
-
-impl Default for FetchState {
-    fn default() -> Self {
-        Self {
-            players: Vec::new(),
-            error: None,
-            last_refresh: None,
-            raw_json_keys: None,
-        }
-    }
 }
 
 fn fetch_scores(state: &Arc<Mutex<FetchState>>) {
     let state = Arc::clone(state);
     std::thread::spawn(move || {
-        let result = reqwest::blocking::Client::builder()
-            .timeout(Duration::from_secs(15))
-            .user_agent("MastersOverlay/1.0")
-            .build()
-            .and_then(|c| c.get(API_URL).send())
-            .and_then(|r| r.text());
-
+        let result = scores::fetch();
         let mut st = state.lock().unwrap();
         match result {
-            Ok(body) => {
-                // Try parsing as structured response first
-                if let Ok(resp) = serde_json::from_str::<ScoresResponse>(&body) {
-                    if let Some(data) = resp.data {
-                        if let Some(players) = data.player {
-                            st.players = players;
-                            st.error = None;
-                            st.last_refresh = Some(Instant::now());
-                            return;
-                        }
-                    }
-                }
-
-                // Fallback: try to find a player array anywhere in the JSON
-                if let Ok(val) = serde_json::from_str::<serde_json::Value>(&body) {
-                    // Save top-level keys for debugging
-                    if let Some(obj) = val.as_object() {
-                        let keys: Vec<&String> = obj.keys().collect();
-                        st.raw_json_keys = Some(format!("Top keys: {:?}", keys));
-                    }
-
-                    // Search for player array in common locations
-                    let candidates = [
-                        &val["data"]["player"],
-                        &val["data"]["players"],
-                        &val["players"],
-                        &val["player"],
-                        &val["leaderboard"],
-                        &val["data"]["leaderboard"],
-                        &val["results"],
-                        &val["data"]["results"],
-                    ];
-
-                    for candidate in &candidates {
-                        if let Ok(players) =
-                            serde_json::from_value::<Vec<PlayerData>>((*candidate).clone())
-                        {
-                            if !players.is_empty() {
-                                st.players = players;
-                                st.error = None;
-                                st.last_refresh = Some(Instant::now());
-                                return;
-                            }
-                        }
-                    }
-
-                    st.error = Some(format!(
-                        "Could not find player data. {}",
-                        st.raw_json_keys.clone().unwrap_or_default()
-                    ));
-                } else {
-                    st.error = Some("Invalid JSON response".into());
-                }
+            Ok(players) => {
+                st.players = players;
+                st.error = None;
+                st.last_refresh = Some(Instant::now());
             }
-            Err(e) => {
-                st.error = Some(format!("Fetch error: {}", e));
-            }
+            Err(e) => st.error = Some(e),
         }
-        st.last_refresh = Some(Instant::now());
     });
 }
 
@@ -306,7 +136,7 @@ impl eframe::App for MastersApp {
                 let close_color = if close_resp.hovered() { RED } else { TEXT_DIM };
                 let cc = close_rect.center();
                 let s = 6.0; // half-size of X
-                let stroke = egui::Stroke::new(2.0, close_color);
+                let stroke = egui::Stroke::new(2.0_f32, close_color);
                 ui.painter().line_segment(
                     [
                         egui::pos2(cc.x - s, cc.y - s),
@@ -386,7 +216,7 @@ impl eframe::App for MastersApp {
                 ui.painter().hline(
                     ui.cursor().x_range(),
                     ui.cursor().top(),
-                    egui::Stroke::new(1.0, GOLD),
+                    egui::Stroke::new(1.0_f32, GOLD),
                 );
                 ui.add_space(2.0);
 
@@ -421,7 +251,7 @@ impl eframe::App for MastersApp {
                         ui.painter().text(
                             egui::pos2(col_pos_x, y),
                             egui::Align2::LEFT_CENTER,
-                            player.pos_str(),
+                            player.pos(),
                             font.clone(),
                             TEXT_WHITE,
                         );
@@ -444,7 +274,7 @@ impl eframe::App for MastersApp {
                         );
 
                         // To par
-                        let par_str = player.to_par_str();
+                        let par_str = player.to_par();
                         ui.painter().text(
                             egui::pos2(col_par_x + 26.0, y),
                             egui::Align2::CENTER_CENTER,
@@ -454,7 +284,7 @@ impl eframe::App for MastersApp {
                         );
 
                         // Today
-                        let today_str = player.today_str();
+                        let today_str = player.today();
                         ui.painter().text(
                             egui::pos2(col_today_x + 26.0, y),
                             egui::Align2::CENTER_CENTER,
@@ -467,7 +297,7 @@ impl eframe::App for MastersApp {
                         ui.painter().text(
                             egui::pos2(col_thru_x + 26.0, y),
                             egui::Align2::CENTER_CENTER,
-                            player.thru_str(),
+                            player.thru(),
                             font.clone(),
                             TEXT_DIM,
                         );
@@ -676,4 +506,19 @@ fn get_screen_size() -> Option<(f32, f32)> {
 #[cfg(not(any(target_os = "windows", target_os = "macos")))]
 fn get_screen_size() -> Option<(f32, f32)> {
     None
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn scores_are_green_under_par_and_red_over_par() {
+        assert_eq!(score_color("-5"), GREEN);
+        assert_eq!(score_color("+3"), RED);
+        assert_eq!(score_color("3"), RED);
+        assert_eq!(score_color("E"), TEXT_DIM);
+        assert_eq!(score_color("0"), TEXT_DIM);
+        assert_eq!(score_color(""), TEXT_WHITE);
+    }
 }

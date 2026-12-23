@@ -86,15 +86,24 @@ impl PlayerData {
     }
 
     fn today_str(&self) -> String {
-        self.today.as_ref().map(val_to_string).unwrap_or_else(|| "-".into())
+        self.today
+            .as_ref()
+            .map(val_to_string)
+            .unwrap_or_else(|| "-".into())
     }
 
     fn thru_str(&self) -> String {
-        self.thru.as_ref().map(val_to_string).unwrap_or_else(|| "-".into())
+        self.thru
+            .as_ref()
+            .map(val_to_string)
+            .unwrap_or_else(|| "-".into())
     }
 
     fn total_str(&self) -> String {
-        self.total.as_ref().map(val_to_string).unwrap_or_else(|| "-".into())
+        self.total
+            .as_ref()
+            .map(val_to_string)
+            .unwrap_or_else(|| "-".into())
     }
 
     fn pos_str(&self) -> String {
@@ -188,7 +197,9 @@ fn fetch_scores(state: &Arc<Mutex<FetchState>>) {
                     ];
 
                     for candidate in &candidates {
-                        if let Ok(players) = serde_json::from_value::<Vec<PlayerData>>((*candidate).clone()) {
+                        if let Ok(players) =
+                            serde_json::from_value::<Vec<PlayerData>>((*candidate).clone())
+                        {
                             if !players.is_empty() {
                                 st.players = players;
                                 st.error = None;
@@ -296,8 +307,20 @@ impl eframe::App for MastersApp {
                 let cc = close_rect.center();
                 let s = 6.0; // half-size of X
                 let stroke = egui::Stroke::new(2.0, close_color);
-                ui.painter().line_segment([egui::pos2(cc.x - s, cc.y - s), egui::pos2(cc.x + s, cc.y + s)], stroke);
-                ui.painter().line_segment([egui::pos2(cc.x + s, cc.y - s), egui::pos2(cc.x - s, cc.y + s)], stroke);
+                ui.painter().line_segment(
+                    [
+                        egui::pos2(cc.x - s, cc.y - s),
+                        egui::pos2(cc.x + s, cc.y + s),
+                    ],
+                    stroke,
+                );
+                ui.painter().line_segment(
+                    [
+                        egui::pos2(cc.x + s, cc.y - s),
+                        egui::pos2(cc.x - s, cc.y + s),
+                    ],
+                    stroke,
+                );
                 if close_resp.clicked() {
                     ctx.send_viewport_cmd(egui::ViewportCommand::Close);
                 }
@@ -323,11 +346,41 @@ impl eframe::App for MastersApp {
                     let (_, rect) = ui.allocate_space(egui::vec2(w, 20.0));
                     let y = rect.center().y;
                     let hfont = egui::FontId::proportional(14.0);
-                    ui.painter().text(egui::pos2(col_pos_x, y), egui::Align2::LEFT_CENTER, "POS", hfont.clone(), GOLD);
-                    ui.painter().text(egui::pos2(col_name_x, y), egui::Align2::LEFT_CENTER, "PLAYER", hfont.clone(), GOLD);
-                    ui.painter().text(egui::pos2(col_par_x + 26.0, y), egui::Align2::CENTER_CENTER, "PAR", hfont.clone(), GOLD);
-                    ui.painter().text(egui::pos2(col_today_x + 26.0, y), egui::Align2::CENTER_CENTER, "TODAY", hfont.clone(), GOLD);
-                    ui.painter().text(egui::pos2(col_thru_x + 26.0, y), egui::Align2::CENTER_CENTER, "THRU", hfont.clone(), GOLD);
+                    ui.painter().text(
+                        egui::pos2(col_pos_x, y),
+                        egui::Align2::LEFT_CENTER,
+                        "POS",
+                        hfont.clone(),
+                        GOLD,
+                    );
+                    ui.painter().text(
+                        egui::pos2(col_name_x, y),
+                        egui::Align2::LEFT_CENTER,
+                        "PLAYER",
+                        hfont.clone(),
+                        GOLD,
+                    );
+                    ui.painter().text(
+                        egui::pos2(col_par_x + 26.0, y),
+                        egui::Align2::CENTER_CENTER,
+                        "PAR",
+                        hfont.clone(),
+                        GOLD,
+                    );
+                    ui.painter().text(
+                        egui::pos2(col_today_x + 26.0, y),
+                        egui::Align2::CENTER_CENTER,
+                        "TODAY",
+                        hfont.clone(),
+                        GOLD,
+                    );
+                    ui.painter().text(
+                        egui::pos2(col_thru_x + 26.0, y),
+                        egui::Align2::CENTER_CENTER,
+                        "THRU",
+                        hfont.clone(),
+                        GOLD,
+                    );
                 }
 
                 ui.painter().hline(
@@ -343,7 +396,10 @@ impl eframe::App for MastersApp {
                 if let Some(ref err) = state.error {
                     ui.add_space(20.0);
                     ui.vertical_centered(|ui| {
-                        ui.colored_label(RED, egui::RichText::new(err).font(egui::FontId::proportional(11.0)));
+                        ui.colored_label(
+                            RED,
+                            egui::RichText::new(err).font(egui::FontId::proportional(11.0)),
+                        );
                     });
                     if state.players.is_empty() {
                         return;
@@ -363,8 +419,11 @@ impl eframe::App for MastersApp {
 
                         // Position
                         ui.painter().text(
-                            egui::pos2(col_pos_x, y), egui::Align2::LEFT_CENTER,
-                            player.pos_str(), font.clone(), TEXT_WHITE,
+                            egui::pos2(col_pos_x, y),
+                            egui::Align2::LEFT_CENTER,
+                            player.pos_str(),
+                            font.clone(),
+                            TEXT_WHITE,
                         );
 
                         // Name (truncate to fit)
@@ -377,28 +436,40 @@ impl eframe::App for MastersApp {
                             name
                         };
                         ui.painter().text(
-                            egui::pos2(col_name_x, y), egui::Align2::LEFT_CENTER,
-                            display_name, font.clone(), TEXT_WHITE,
+                            egui::pos2(col_name_x, y),
+                            egui::Align2::LEFT_CENTER,
+                            display_name,
+                            font.clone(),
+                            TEXT_WHITE,
                         );
 
                         // To par
                         let par_str = player.to_par_str();
                         ui.painter().text(
-                            egui::pos2(col_par_x + 26.0, y), egui::Align2::CENTER_CENTER,
-                            &par_str, font.clone(), score_color(&par_str),
+                            egui::pos2(col_par_x + 26.0, y),
+                            egui::Align2::CENTER_CENTER,
+                            &par_str,
+                            font.clone(),
+                            score_color(&par_str),
                         );
 
                         // Today
                         let today_str = player.today_str();
                         ui.painter().text(
-                            egui::pos2(col_today_x + 26.0, y), egui::Align2::CENTER_CENTER,
-                            &today_str, font.clone(), score_color(&today_str),
+                            egui::pos2(col_today_x + 26.0, y),
+                            egui::Align2::CENTER_CENTER,
+                            &today_str,
+                            font.clone(),
+                            score_color(&today_str),
                         );
 
                         // Thru
                         ui.painter().text(
-                            egui::pos2(col_thru_x + 26.0, y), egui::Align2::CENTER_CENTER,
-                            player.thru_str(), font.clone(), TEXT_DIM,
+                            egui::pos2(col_thru_x + 26.0, y),
+                            egui::Align2::CENTER_CENTER,
+                            player.thru_str(),
+                            font.clone(),
+                            TEXT_DIM,
                         );
                     }
                 });
@@ -412,11 +483,16 @@ impl eframe::App for MastersApp {
                 let handle_resp = ui.allocate_rect(handle_rect, egui::Sense::drag());
 
                 // Draw grip dots
-                let grip_color = if handle_resp.hovered() || handle_resp.dragged() { GOLD } else { TEXT_DIM };
+                let grip_color = if handle_resp.hovered() || handle_resp.dragged() {
+                    GOLD
+                } else {
+                    TEXT_DIM
+                };
                 let cy = handle_rect.center().y;
                 let cx = handle_rect.center().x;
                 for dx in [-8.0, 0.0, 8.0] {
-                    ui.painter().circle_filled(egui::pos2(cx + dx, cy), 1.5, grip_color);
+                    ui.painter()
+                        .circle_filled(egui::pos2(cx + dx, cy), 1.5, grip_color);
                 }
 
                 // Change cursor on hover
@@ -428,9 +504,10 @@ impl eframe::App for MastersApp {
                     let delta_y = handle_resp.drag_delta().y;
                     if let Some(inner) = ctx.input(|i| i.viewport().inner_rect) {
                         let new_h = (inner.height() + delta_y).max(200.0);
-                        ctx.send_viewport_cmd(egui::ViewportCommand::InnerSize(
-                            egui::vec2(inner.width(), new_h),
-                        ));
+                        ctx.send_viewport_cmd(egui::ViewportCommand::InnerSize(egui::vec2(
+                            inner.width(),
+                            new_h,
+                        )));
                     }
                 }
             });
@@ -600,4 +677,3 @@ fn get_screen_size() -> Option<(f32, f32)> {
 fn get_screen_size() -> Option<(f32, f32)> {
     None
 }
-

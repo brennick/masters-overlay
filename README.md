@@ -6,13 +6,13 @@
   <p><sub>Drawn by the app's own code with made-up players.</sub></p>
 </div>
 
-It sits at the right edge of the screen so you can follow the scores while you watch or work. It is one Rust program with nothing to install, built with [egui](https://github.com/emilk/egui).
+It sits at the right edge of the screen so you can follow the scores while you watch or work. The app is one executable, written in Rust with [egui](https://github.com/emilk/egui).
 
 This is not affiliated with or endorsed by the Masters Tournament or Augusta National Golf Club.
 
 ## Quick start
 
-**Windows:** download [masters-overlay.exe](https://github.com/brennick/masters-overlay/releases/latest/download/masters-overlay.exe) and run it. Windows may warn you that the publisher is unknown, because the file is not signed.
+**Windows:** download [masters-overlay.exe](https://github.com/brennick/masters-overlay/releases/latest/download/masters-overlay.exe) and run it. Windows may warn you that the publisher is unknown, because the file is not signed. It needs the Microsoft Visual C++ runtime, which most PCs already have.
 
 **macOS (Apple silicon):** the file is not signed for macOS either, so get it from a terminal. A copy downloaded in a browser is blocked the first time you open it.
 
@@ -37,7 +37,7 @@ It shows the current year. Add a year to see another one, like `./masters-overla
 - Drag the title bar to move the window and the three dots at the bottom to change its height.
 - Scroll to see the rest of the field.
 - Scores refresh every minute. The top left corner shows how old they are.
-- Green is under par and red is over par. A traditional golf scoreboard does it the other way around.
+- Green is under par and red is over par. Golf scoreboards traditionally use red for under par.
 
 ## How it works
 
@@ -59,6 +59,6 @@ cargo clippy --all-targets
 cargo fmt --check
 ```
 
-The tests cover reading the scores file, the messages, the colors and the layout. They draw real frames in memory, so they need no display and no network. Every push to `main` that passes them on Windows and macOS becomes a new release.
+The tests cover reading the scores file, the messages, the colors and the layout. The layout tests draw real frames in memory, so none of them need a display or a network. Every push to `main` that passes them on Windows and macOS becomes a new release.
 
 MIT license.

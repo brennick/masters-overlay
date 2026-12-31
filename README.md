@@ -8,8 +8,6 @@
 
 It sits at the right edge of the screen so you can follow the scores while you watch or work. The app is one executable, written in Rust with [egui](https://github.com/emilk/egui).
 
-This is not affiliated with or endorsed by the Masters Tournament or Augusta National Golf Club.
-
 ## Quick start
 
 **Windows:** download [masters-overlay.exe](https://github.com/brennick/masters-overlay/releases/latest/download/masters-overlay.exe) and run it. Windows may warn you that the publisher is unknown, because the file is not signed. It needs the Microsoft Visual C++ runtime, which most PCs already have.
